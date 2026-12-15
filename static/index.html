@@ -27,20 +27,24 @@ button,a.b{cursor:pointer;transition:.2s}button:hover,a.b:hover{border-color:var
 input[type=text],#cs{width:100%}.tag{color:var(--c);font-size:12px;text-transform:uppercase;letter-spacing:.08em}summary{cursor:pointer}
 .stats b{font-size:26px;margin-right:6px;color:var(--c)}.stats span{margin-right:24px}img{width:48px;border-radius:50%;vertical-align:middle}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+#app{display:grid;grid-template-columns:220px minmax(0,1fr);gap:24px;align-items:start}
+nav{position:sticky;top:20px;display:flex;flex-direction:column;gap:6px;padding:12px}
+nav a{color:#aab9e6;text-decoration:none;padding:12px 14px;border-radius:12px;border:1px solid transparent;transition:.2s}nav a:hover{background:#22e6ff12;color:#fff}
+nav a.on{background:linear-gradient(90deg,#22e6ff26,#ff2e881f);border-color:#22e6ff55;color:#fff;box-shadow:inset 3px 0 var(--c),0 0 20px #22e6ff22}
+.tab{animation:in .35s ease}@keyframes in{from{opacity:0;transform:translateY(10px)}}
+#job{position:fixed;right:20px;bottom:20px;max-width:340px;padding:14px 18px;background:#0b1024f2;border:1px solid var(--c);border-radius:14px;box-shadow:0 0 30px #22e6ff44;cursor:pointer;z-index:5}#job:empty{display:none}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px}.steps a{color:inherit;text-decoration:none}.steps .card{height:100%}.steps .card:hover{border-color:var(--c)}
+#q{width:100%;margin-bottom:8px}
+@media(max-width:760px){#app{display:block}nav{position:sticky;top:0;z-index:4;flex-direction:row;overflow-x:auto}nav a{white-space:nowrap}}
 </style>
 <main><h1>CLIP//LAB</h1>
 <form id="login" class="card"><h2>Accès sécurisé</h2><input type="password" id="pw" placeholder="Mot de passe"><button class="go">Entrer</button></form>
-<div id="app" hidden>
-<div class="tiles" id="tiles"></div>
-<section class="card" id="account"></section>
-<details class="card"><summary>⚙ Clés TikTok</summary><form id="cfg"><p>Redirect URI à copier chez TikTok : <span id="uri" class="tag" style="text-transform:none"></span></p>
-<input type="text" id="ck" placeholder="Client key" autocomplete="off" required><input type="password" id="cs" placeholder="Client secret" autocomplete="new-password"><button>Enregistrer</button> <span id="cfgmsg" class="tag"></span></form></details>
-<form class="card" id="gen"><h2>Nouvelle découpe</h2><div class="drop"><b id="fname">⬆ Glisse ta vidéo ici ou clique</b><input type="file" name="video" accept="video/*" required></div>
-<p>Clips <input name="nb" type="number" value="5" min="1" max="20"> Durée (s) <input name="duree" type="number" value="70" min="15" max="600"><button class="go">⚡ Générer</button></p><progress id="bar" max="100" value="0" hidden></progress><span id="job" class="tag"></span></form>
-<p><button data-f="" class="on">Tous</button><button data-f="à publier">À publier</button><button data-f="brouillon envoyé">Brouillons</button><button data-f="publié">Publiés</button></p>
-<div class="grid" id="list"></div></div></main>
+<div id="app" hidden><nav class="card"><a href="#home">◈ Tableau de bord</a><a href="#studio">⚡ Studio</a><a href="#clips">▣ Mes clips</a><a href="#tiktok">♪ TikTok</a><a href="#reglages">⚙ Réglages</a></nav><div><section class="tab" id="tab-home"><div class="tiles" id="tiles"></div><h2>Démarrage rapide</h2><div class="steps"><a href="#studio"><div class="card"><h2>1 · Découper</h2>Envoie une vidéo et génère des clips.</div></a><a href="#clips"><div class="card"><h2>2 · Choisir</h2>Regarde, renomme et trie tes clips.</div></a><a href="#tiktok"><div class="card"><h2>3 · Publier</h2>Connecte ton compte et suis tes vues.</div></a></div></section><section class="tab" id="tab-studio"><form class="card" id="gen"><h2>Nouvelle découpe</h2><div class="drop"><b id="fname">⬆ Glisse ta vidéo ici ou clique</b><input type="file" name="video" accept="video/*" required></div>
+<p>Clips <input name="nb" type="number" value="5" min="1" max="20"> Durée (s) <input name="duree" type="number" value="70" min="15" max="600"><button class="go">⚡ Générer</button></p><progress id="bar" max="100" value="0" hidden></progress></form></section><section class="tab" id="tab-clips"><input type="text" id="q" placeholder="Rechercher un clip…"><p><button data-f="" class="on">Tous</button><button data-f="à publier">À publier</button><button data-f="brouillon envoyé">Brouillons</button><button data-f="publié">Publiés</button></p><div class="grid" id="list"></div></section><section class="tab" id="tab-tiktok"><section class="card" id="account"></section></section><section class="tab" id="tab-reglages"><details class="card" open><summary>⚙ Clés TikTok</summary><form id="cfg"><p>Redirect URI à copier chez TikTok : <span id="uri" class="tag" style="text-transform:none"></span></p>
+<input type="text" id="ck" placeholder="Client key" autocomplete="off" required><input type="password" id="cs" placeholder="Client secret" autocomplete="new-password"><button>Enregistrer</button> <span id="cfgmsg" class="tag"></span></form></details></section></div></div></main>
+<div id="job" class="tag" title="Cliquer pour fermer"></div>
 <script>
-const $=s=>document.querySelector(s);let filter="",last="";
+const $=s=>document.querySelector(s);let filter="",last="",lastJob="Terminé",query="";
 const el=(t,p={},...k)=>{const e=Object.assign(document.createElement(t),p);e.append(...k);return e};
 async function api(url,method="GET",body){const h={"X-Dash":"1"};if(body&&!(body instanceof FormData)){h["Content-Type"]="application/json";body=JSON.stringify(body)}
 const r=await fetch(url,{method,headers:h,body});if(!r.ok){const t=await r.text();throw Error(t.replace(/<[^>]+>/g," ").trim()||r.status)}return r.json()}
@@ -53,10 +57,10 @@ b("Copier le titre",()=>navigator.clipboard.writeText(titre.value)),
 b("↗ Brouillon TikTok",e=>{e.target.disabled=true;act(()=>api(`/api/clips/${id}/tiktok`,"POST"))}),
 b("✓ Publié",()=>act(()=>api("/api/clips/"+id,"PATCH",{statut:"publié"}))),
 b("🗑",e=>{if(e.target.textContent=="Sûr ?")act(()=>api("/api/clips/"+id,"DELETE"));else e.target.textContent="Sûr ?"}))}
-async function refresh(force){const s=await api("/api/state");if(s.job.msg)$("#job").textContent=s.job.msg;
+async function refresh(force){const s=await api("/api/state");if(s.job.msg&&(s.job.msg!=lastJob||s.job.running))$("#job").textContent=s.job.msg;lastJob=s.job.msg;
 const key=JSON.stringify([s.clips,filter]);const all=Object.values(s.clips),n=x=>all.filter(c=>c.statut==x).length;
 $("#tiles").replaceChildren(...[["Clips",all.length],["À publier",n("à publier")],["Brouillons",n("brouillon envoyé")],["Publiés",n("publié")]].map(([t,v])=>el("div",{className:"card"},el("h2",{textContent:t}),el("div",{className:"num",textContent:v}))));
-if(force||key!=last){last=key;$("#list").replaceChildren(...Object.entries(s.clips).reverse().filter(([,c])=>!filter||c.statut==filter).map(card));if(!$("#list").children.length)$("#list").append(el("div",{className:"card empty",textContent:"Aucun clip ici pour le moment."}))}return s}
+if(force||key!=last){last=key;$("#list").replaceChildren(...Object.entries(s.clips).reverse().filter(([,c])=>(!filter||c.statut==filter)&&c.titre.toLowerCase().includes(query)).map(card));if(!$("#list").children.length)$("#list").append(el("div",{className:"card empty",textContent:"Aucun clip ici pour le moment."}))}return s}
 async function account(connected){const box=$("#account"),link=el("a",{className:"b",href:"/tiktok/login",textContent:"Connecter TikTok"});
 if(!connected)return box.replaceChildren(link);
 try{const{user:u,videos}=await api("/api/account");
@@ -75,5 +79,10 @@ x.onload=()=>{bar.hidden=true;if(x.status>=400)$("#job").textContent=x.status==4
 x.onerror=()=>{bar.hidden=true;$("#job").textContent="Envoi interrompu"};x.send(new FormData(e.target))};
 $("[name=video]").onchange=e=>$("#fname").textContent=e.target.files[0]?.name||"⬆ Glisse ta vidéo ici ou clique";
 document.querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{filter=b.dataset.f;document.querySelectorAll("[data-f]").forEach(o=>o.classList.toggle("on",o==b));refresh(true)});
+function route(){const tabs=[...document.querySelectorAll(".tab")],t=tabs.find(x=>x.id=="tab-"+location.hash.slice(1))||tabs[0];
+tabs.forEach(x=>x.hidden=x!=t);document.querySelectorAll("nav a").forEach(a=>a.classList.toggle("on","tab-"+a.hash.slice(1)==t.id))}
+addEventListener("hashchange",route);route();
+$("#q").oninput=e=>{query=e.target.value.toLowerCase();refresh(true)};
+$("#job").onclick=()=>$("#job").textContent="";
 boot().catch(()=>{});
 </script>
