@@ -1,4 +1,4 @@
-import hmac, json, os, secrets, subprocess, threading, time, uuid
+import hmac, json, os, re, secrets, shutil, textwrap, subprocess, threading, time, uuid
 from pathlib import Path
 from urllib.parse import urlencode
 import requests
@@ -9,7 +9,15 @@ DATA = Path("data"); SRC = DATA / "sources"; OUT = DATA / "clips"
 for d in (SRC, OUT): d.mkdir(parents=True, exist_ok=True)
 DB, TOK = DATA / "db.json", DATA / "tiktok.json"
 PASSWORD = os.environ["DASH_PASSWORD"]
-CONF = DATA / "config.json"
+CONF, TAGS = DATA / "config.json", DATA / "tags.txt"
+FONT = os.getenv("FONT", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf")
+STOP = {"avec","dans","pour","cette","clip","video","vidéo","redif","live","quand","mais","plus","tout","elle","nous","vous","sont","fait"}
+
+def hashtags(titre):
+    base = TAGS.read_text() if TAGS.exists() else "#fyp #pourtoi #twitchfr #clip"
+    mots = [w for w in re.findall(r"[^\W\d_]{4,}", titre.lower()) if w not in STOP]
+    tags = re.findall(r"#\w+", base) + ["#" + w for w in mots]
+    return " ".join(list(dict.fromkeys(tags))[:8])
 BASE = os.getenv("BASE_URL", "http://localhost:8000").rstrip("/")
 API = "https://open.tiktokapis.com/v2"
 
@@ -68,7 +76,7 @@ def generate(source, nb, duree):
             job["msg"] = f"Encodage {n}/{len(debuts)}…"
             cid = uuid.uuid4().hex[:10]
             clips.exporter(str(source), d, duree, OUT / f"{cid}.mp4")
-            change(lambda db: db.update({cid: {"titre": f"Clip {n} · {source.stem[11:]}",
+            change(lambda db: db.update({cid: {"titre": f"Clip {n} · {source.stem[11:]}", "tags": hashtags(source.stem[11:].replace("_", " ")),
                    "debut": d, "statut": "à publier", "date": time.time()}}))
         job["msg"] = "Terminé"
     except BaseException as e:  # clips.py utilise sys.exit
@@ -105,15 +113,50 @@ def media(cid):
 @app.patch("/api/clips/<cid>")
 def edit(cid):
     clip(cid)
-    new = {k: str(v)[:2200] for k, v in request.json.items() if k in ("titre", "statut")}
+    new = {k: str(v)[:2200] for k, v in request.json.items() if k in ("titre", "statut", "tags")}
     change(lambda db: db[cid].update(new))
     return jsonify(ok=True)
 
 @app.delete("/api/clips/<cid>")
 def delete(cid):
-    clip(cid).unlink(missing_ok=True)
+    path = clip(cid)
+    path.unlink(missing_ok=True)
+    path.with_suffix(".orig.mp4").unlink(missing_ok=True)
     change(lambda db: db.pop(cid))
     return jsonify(ok=True)
+
+@app.post("/api/clips/<cid>/tags")
+def auto_tags(cid):
+    clip(cid)
+    change(lambda db: db[cid].update(tags=hashtags(db[cid]["titre"])))
+    return jsonify(ok=True)
+
+@app.post("/api/clips/<cid>/titre")
+def burn(cid):
+    path = clip(cid)
+    orig, tmp, txt = (path.with_suffix(x) for x in (".orig.mp4", ".tmp.mp4", ".txt"))
+    if not orig.exists(): shutil.copy(path, orig)
+    lines = textwrap.wrap(read(DB, {})[cid]["titre"], 24)[:3]
+    if not lines: return jsonify(error="Titre vide"), 400
+    filtres = []
+    for i, line in enumerate(lines):  # une ligne par filtre pour les centrer
+        f = txt.with_suffix(f".{i}.txt"); f.write_text(line)
+        filtres.append(f"drawtext=fontfile={FONT}:textfile={f}:expansion=none:fontsize=60:fontcolor=white:"
+                       f"box=1:boxcolor=black@0.65:boxborderw=18:x=(w-tw)/2:y={230 + i * 100}")
+    try:
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(orig), "-vf", ",".join(filtres),
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-c:a", "copy", str(tmp)], check=True)
+        tmp.replace(path)
+    finally:
+        for f in OUT.glob(f"{cid}*.txt"): f.unlink()
+        tmp.unlink(missing_ok=True)
+    change(lambda db: db[cid].update(v=time.time()))
+    return jsonify(ok=True)
+
+@app.route("/api/tags", methods=["GET", "POST"])
+def base_tags():
+    if request.method == "POST": TAGS.write_text(request.json.get("tags", "")[:300])
+    return jsonify(tags=TAGS.read_text() if TAGS.exists() else "#fyp #pourtoi #twitchfr #clip")
 
 # ---------- TikTok ----------
 @app.get("/api/config")
