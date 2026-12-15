@@ -1,0 +1,48 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CLIP//LAB</title>
+<style>
+:root{color-scheme:dark;--c:#22e6ff;--p:#ff2e88;--l:#ffffff1a}
+*{box-sizing:border-box}body{margin:0;font:15px system-ui,sans-serif;color:#e8f0ff;min-height:100vh;background:radial-gradient(at 10% 0,#13294b,transparent 50%),radial-gradient(at 90% 10%,#3a1040,transparent 45%),#070914}
+main{max-width:1150px;margin:auto;padding:20px}h1{letter-spacing:.3em;background:linear-gradient(90deg,var(--c),var(--p));-webkit-background-clip:text;color:transparent}
+.card{background:#ffffff0a;border:1px solid var(--l);border-radius:18px;padding:16px;backdrop-filter:blur(12px);margin-bottom:16px}
+.grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}
+video{width:100%;aspect-ratio:9/16;border-radius:12px;background:#000}
+input,button,a.b{font:inherit;color:inherit;background:#0d1226;border:1px solid var(--l);border-radius:10px;padding:8px 12px;margin:4px 2px;text-decoration:none;display:inline-block}
+button,a.b{cursor:pointer}button:hover,a.b:hover{border-color:var(--c);box-shadow:0 0 14px #22e6ff55}
+input[type=text]{width:100%}.tag{color:var(--c);font-size:12px;text-transform:uppercase}.stats b{font-size:26px;margin-right:6px;color:var(--c)}.stats span{margin-right:24px}img{width:48px;border-radius:50%;vertical-align:middle}[hidden]{display:none!important}
+</style>
+<main><h1>CLIP//LAB</h1>
+<form id="login" class="card"><input type="password" id="pw" placeholder="Mot de passe"><button>Entrer</button></form>
+<div id="app" hidden>
+<section class="card" id="account"></section>
+<form class="card" id="gen"><input type="file" name="video" accept="video/*" required> Clips <input name="nb" type="number" value="5" min="1" max="20"> Durée (s) <input name="duree" type="number" value="70" min="15" max="600"><button>⚡ Générer</button> <span id="job" class="tag"></span></form>
+<p><button data-f="">Tous</button><button data-f="à publier">À publier</button><button data-f="brouillon envoyé">Brouillons</button><button data-f="publié">Publiés</button></p>
+<div class="grid" id="list"></div></div></main>
+<script>
+const $=s=>document.querySelector(s);let filter="",last="";
+const el=(t,p={},...k)=>{const e=Object.assign(document.createElement(t),p);e.append(...k);return e};
+async function api(url,method="GET",body){const h={"X-Dash":"1"};if(body&&!(body instanceof FormData)){h["Content-Type"]="application/json";body=JSON.stringify(body)}
+const r=await fetch(url,{method,headers:h,body});if(!r.ok){const t=await r.text();throw Error(t.replace(/<[^>]+>/g," ").trim()||r.status)}return r.json()}
+const act=async f=>{try{await f();await refresh(true)}catch(e){$("#job").textContent=e.message}};
+function card([id,c]){const titre=el("input",{type:"text",value:c.titre,onchange:()=>act(()=>api("/api/clips/"+id,"PATCH",{titre:titre.value}))});
+const b=(t,f)=>el("button",{textContent:t,onclick:f});
+return el("div",{className:"card"},el("video",{src:"/media/"+id,controls:true,preload:"metadata"}),el("div",{className:"tag",textContent:c.statut}),titre,
+el("a",{className:"b",href:"/media/"+id+"?dl=1",textContent:"⬇ Télécharger"}),
+b("Copier le titre",()=>navigator.clipboard.writeText(titre.value)),
+b("↗ Brouillon TikTok",e=>{e.target.disabled=true;act(()=>api(`/api/clips/${id}/tiktok`,"POST"))}),
+b("✓ Publié",()=>act(()=>api("/api/clips/"+id,"PATCH",{statut:"publié"}))),
+b("🗑",e=>{if(e.target.textContent=="Sûr ?")act(()=>api("/api/clips/"+id,"DELETE"));else e.target.textContent="Sûr ?"}))}
+async function refresh(force){const s=await api("/api/state");if(s.job.msg)$("#job").textContent=s.job.msg;
+const key=JSON.stringify([s.clips,filter]);if(force||key!=last){last=key;$("#list").replaceChildren(...Object.entries(s.clips).reverse().filter(([,c])=>!filter||c.statut==filter).map(card))}return s}
+async function account(connected){const box=$("#account"),link=el("a",{className:"b",href:"/tiktok/login",textContent:"Connecter TikTok"});
+if(!connected)return box.replaceChildren(link);
+try{const{user:u,videos}=await api("/api/account");
+box.replaceChildren(el("p",{},el("img",{src:u.avatar_url||""})," "+(u.display_name||"")+" ",link),
+el("p",{className:"stats"},...[["abonnés",u.follower_count],["likes",u.likes_count],["vidéos",u.video_count]].flatMap(([n,v])=>[el("b",{textContent:v??"–"}),el("span",{textContent:n})])),
+...videos.map(v=>el("div",{},el("a",{className:"b",href:v.share_url,target:"_blank",textContent:`${v.title||"Sans titre"} · ${v.view_count} vues · ${v.like_count} ♥`}))))}
+catch(e){box.replaceChildren(e.message,link)}}
+async function boot(){const s=await refresh(true);$("#login").hidden=true;$("#app").hidden=false;account(s.connected);setInterval(()=>refresh().catch(()=>{}),3000)}
+$("#login").onsubmit=async e=>{e.preventDefault();try{await api("/api/login","POST",{password:$("#pw").value});boot()}catch{$("#pw").value="";$("#pw").placeholder="Mot de passe incorrect"}};
+$("#gen").onsubmit=e=>{e.preventDefault();$("#job").textContent="Envoi de la vidéo…";act(()=>api("/api/generate","POST",new FormData(e.target)))};
+document.querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{filter=b.dataset.f;refresh(true)});
+boot().catch(()=>{});
+</script>

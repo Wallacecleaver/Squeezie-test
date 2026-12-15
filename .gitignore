@@ -1,3 +1,6 @@
 clips/
+data/
 *.mp4
 venv/
+.env
+__pycache__/
