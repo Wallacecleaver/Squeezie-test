@@ -8,12 +8,14 @@ main{max-width:1150px;margin:auto;padding:20px}h1{letter-spacing:.3em;background
 video{width:100%;aspect-ratio:9/16;border-radius:12px;background:#000}
 input,button,a.b{font:inherit;color:inherit;background:#0d1226;border:1px solid var(--l);border-radius:10px;padding:8px 12px;margin:4px 2px;text-decoration:none;display:inline-block}
 button,a.b{cursor:pointer}button:hover,a.b:hover{border-color:var(--c);box-shadow:0 0 14px #22e6ff55}
-input[type=text]{width:100%}.tag{color:var(--c);font-size:12px;text-transform:uppercase}.stats b{font-size:26px;margin-right:6px;color:var(--c)}.stats span{margin-right:24px}img{width:48px;border-radius:50%;vertical-align:middle}[hidden]{display:none!important}
+input[type=text],#cs{width:100%}.tag{color:var(--c);font-size:12px;text-transform:uppercase}.stats b{font-size:26px;margin-right:6px;color:var(--c)}.stats span{margin-right:24px}img{width:48px;border-radius:50%;vertical-align:middle}[hidden]{display:none!important}
 </style>
 <main><h1>CLIP//LAB</h1>
 <form id="login" class="card"><input type="password" id="pw" placeholder="Mot de passe"><button>Entrer</button></form>
 <div id="app" hidden>
 <section class="card" id="account"></section>
+<details class="card"><summary>⚙ Clés TikTok</summary><form id="cfg"><p>Redirect URI à copier chez TikTok : <span id="uri" class="tag" style="text-transform:none"></span></p>
+<input type="text" id="ck" placeholder="Client key" autocomplete="off" required><input type="password" id="cs" placeholder="Client secret" autocomplete="new-password"><button>Enregistrer</button> <span id="cfgmsg" class="tag"></span></form></details>
 <form class="card" id="gen"><input type="file" name="video" accept="video/*" required> Clips <input name="nb" type="number" value="5" min="1" max="20"> Durée (s) <input name="duree" type="number" value="70" min="15" max="600"><button>⚡ Générer</button> <span id="job" class="tag"></span></form>
 <p><button data-f="">Tous</button><button data-f="à publier">À publier</button><button data-f="brouillon envoyé">Brouillons</button><button data-f="publié">Publiés</button></p>
 <div class="grid" id="list"></div></div></main>
@@ -40,7 +42,9 @@ box.replaceChildren(el("p",{},el("img",{src:u.avatar_url||""})," "+(u.display_na
 el("p",{className:"stats"},...[["abonnés",u.follower_count],["likes",u.likes_count],["vidéos",u.video_count]].flatMap(([n,v])=>[el("b",{textContent:v??"–"}),el("span",{textContent:n})])),
 ...videos.map(v=>el("div",{},el("a",{className:"b",href:v.share_url,target:"_blank",textContent:`${v.title||"Sans titre"} · ${v.view_count} vues · ${v.like_count} ♥`}))))}
 catch(e){box.replaceChildren(e.message,link)}}
-async function boot(){const s=await refresh(true);$("#login").hidden=true;$("#app").hidden=false;account(s.connected);setInterval(()=>refresh().catch(()=>{}),3000)}
+async function config(){const c=await api("/api/config");$("#ck").value=c.key;$("#uri").textContent=c.redirect;$("#cs").placeholder=c.has_secret?"Client secret enregistré (laisser vide pour le garder)":"Client secret"}
+$("#cfg").onsubmit=async e=>{e.preventDefault();try{await api("/api/config","POST",{key:$("#ck").value,secret:$("#cs").value});$("#cs").value="";await config();$("#cfgmsg").textContent="Enregistré, clique sur Connecter TikTok";account((await refresh()).connected)}catch(x){$("#cfgmsg").textContent=x.message}};
+async function boot(){config();const s=await refresh(true);$("#login").hidden=true;$("#app").hidden=false;account(s.connected);setInterval(()=>refresh().catch(()=>{}),3000)}
 $("#login").onsubmit=async e=>{e.preventDefault();try{await api("/api/login","POST",{password:$("#pw").value});boot()}catch{$("#pw").value="";$("#pw").placeholder="Mot de passe incorrect"}};
 $("#gen").onsubmit=e=>{e.preventDefault();$("#job").textContent="Envoi de la vidéo…";act(()=>api("/api/generate","POST",new FormData(e.target)))};
 document.querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{filter=b.dataset.f;refresh(true)});

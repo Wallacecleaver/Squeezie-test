@@ -9,7 +9,7 @@ DATA = Path("data"); SRC = DATA / "sources"; OUT = DATA / "clips"
 for d in (SRC, OUT): d.mkdir(parents=True, exist_ok=True)
 DB, TOK = DATA / "db.json", DATA / "tiktok.json"
 PASSWORD = os.environ["DASH_PASSWORD"]
-KEY, SECRET = os.getenv("TIKTOK_CLIENT_KEY", ""), os.getenv("TIKTOK_CLIENT_SECRET", "")
+CONF = DATA / "config.json"
 BASE = os.getenv("BASE_URL", "http://localhost:8000").rstrip("/")
 API = "https://open.tiktokapis.com/v2"
 
@@ -23,6 +23,11 @@ job = {"running": False, "msg": ""}
 
 def read(path, default):
     return json.loads(path.read_text()) if path.exists() else default
+
+def conf():
+    c = read(CONF, {})
+    return (c.get("key") or os.getenv("TIKTOK_CLIENT_KEY", ""),
+            c.get("secret") or os.getenv("TIKTOK_CLIENT_SECRET", ""))
 
 def change(fn):
     with lock:
@@ -111,9 +116,25 @@ def delete(cid):
     return jsonify(ok=True)
 
 # ---------- TikTok ----------
+@app.get("/api/config")
+def get_config():
+    key, secret = conf()  # le secret n'est jamais renvoyé au navigateur
+    return jsonify(key=key, has_secret=bool(secret), redirect=f"{BASE}/tiktok/callback")
+
+@app.post("/api/config")
+def set_config():
+    key = request.json.get("key", "").strip()
+    secret = request.json.get("secret", "").strip() or conf()[1]
+    if not key or not secret:
+        return jsonify(error="Il faut les deux clés"), 400
+    if key != conf()[0]:
+        TOK.unlink(missing_ok=True)
+    CONF.write_text(json.dumps({"key": key, "secret": secret})); CONF.chmod(0o600)
+    return jsonify(ok=True)
+
 def save_token(data):
     r = requests.post(f"{API}/oauth/token/", timeout=30,
-                      data={"client_key": KEY, "client_secret": SECRET, **data}).json()
+                      data={"client_key": conf()[0], "client_secret": conf()[1], **data}).json()
     if "access_token" not in r:
         abort(502, r.get("error_description", "Connexion TikTok refusée"))
     r["expire_at"] = time.time() + r["expires_in"] - 60
@@ -129,9 +150,10 @@ def auth():
 
 @app.get("/tiktok/login")
 def tt_login():
+    if not all(conf()): abort(409, "Ajoute d'abord tes clés TikTok dans le dashboard")
     session["state"] = secrets.token_urlsafe(16)
     return redirect("https://www.tiktok.com/v2/auth/authorize/?" + urlencode({
-        "client_key": KEY, "response_type": "code", "state": session["state"],
+        "client_key": conf()[0], "response_type": "code", "state": session["state"],
         "scope": "user.info.basic,user.info.stats,video.list,video.upload",
         "redirect_uri": f"{BASE}/tiktok/callback"}))
 
